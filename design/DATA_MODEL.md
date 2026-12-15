@@ -97,7 +97,7 @@ All record insertions and start/end edits must pass interval validation before S
 | `20_4` | `20:4` | 20h (`1200` min) | 4h (`240` min) | Yes |
 | `23_1` | `23:1 (OMAD)` | 23h (`1380` min) | 1h (`60` min) | Yes |
 | `36_0` | `36h (Monk)` | 36h (`2160` min) | N/A | No (`target >= 24h`) |
-| `custom` | `Custom` | User-defined (`60..4320` min / 1h..72h) | `24h - target` if `< 24h`, else N/A | Only when `target < 1440` min |
+| `custom` | `Custom` | User-defined (`60..10080` min / 1h..168h; picker slider 1h..72h) | `24h - target` if `< 24h`, else N/A | Only when `target < 1440` min |
 
 #### Planned Architecture (Sprint 4): Two Fasting Types
 - **Time-Restricted Eating (TRE)**: Sub-24h daily fast/eat cycles (`14:10`, `16:8`, `18:6`, `20:4`, `23:1`, custom `<24h`) with an active eating-window countdown and `fast_oclock_eating_ending` notification.
