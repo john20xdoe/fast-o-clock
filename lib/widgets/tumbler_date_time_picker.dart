@@ -16,13 +16,24 @@ class TumblerDateTimePicker extends StatefulWidget {
     this.showDate = true,
   });
 
+  static DateTime normalizeInitial(
+    DateTime dt, {
+    int minYear = 2020,
+    int? maxYear,
+  }) {
+    final resolvedMaxYear = maxYear ?? DateTime.now().year + 1;
+    final year = dt.year.clamp(minYear, resolvedMaxYear);
+    final day = dt.day.clamp(1, DateUtils.getDaysInMonth(year, dt.month));
+    return DateTime(year, dt.month, day, dt.hour, dt.minute);
+  }
+
   static Future<DateTime?> showModal(
     BuildContext context, {
     required String title,
     required DateTime initialDateTimeLocal,
     bool showDate = true,
   }) {
-    DateTime selected = initialDateTimeLocal;
+    DateTime selected = normalizeInitial(initialDateTimeLocal);
     return showDialog<DateTime>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -80,6 +91,7 @@ class _TumblerDateTimePickerState extends State<TumblerDateTimePicker> {
   late FixedExtentScrollController _minuteCtrl;
 
   bool _suppressAmPmSync = false;
+  bool _suppressDaySync = false;
 
   @override
   void initState() {
@@ -126,7 +138,11 @@ class _TumblerDateTimePickerState extends State<TumblerDateTimePicker> {
     final maxDays = DateUtils.getDaysInMonth(_year, _month);
     if (_day > maxDays) {
       _day = maxDays;
+    }
+    if (_dayCtrl.hasClients) {
+      _suppressDaySync = true;
       _dayCtrl.jumpToItem(_day - 1);
+      _suppressDaySync = false;
     }
   }
 
@@ -215,6 +231,7 @@ class _TumblerDateTimePickerState extends State<TumblerDateTimePicker> {
                         looping: true,
                         labelBuilder: (i) => (i + 1).toString().padLeft(2, '0'),
                         onChanged: (i) {
+                          if (_suppressDaySync) return;
                           setState(() {
                             _day =
                                 (i % daysInMonth + daysInMonth) % daysInMonth +

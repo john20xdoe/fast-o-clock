@@ -36,7 +36,7 @@
   - Report scheduling errors cleanly for diagnostics instead of silent swallowing (while still avoiding crashing DB mutations).
   - Reserve dedicated test notification IDs (`testImmediateNotificationId = 1003`, `testScheduledNotificationId = 1004`) on channel `fast_oclock_goal_met` so test alerts never overwrite live fasting alarms (`1001`/`1002`); check/request notification permission when triggering test alerts if denied.
 - **`lib/screens/settings_screen.dart`**:
-  - Add release-visible **Notification Diagnostics** as a small stateful widget under `Notifications` observing `WidgetsBindingObserver.didChangeAppLifecycleState(resumed)` so notification and exact-alarm status auto-refresh when returning from Android's system "Alarms & reminders" screen, with an action to grant exact alarms and a `Send Test (+10s)` button to verify delivery on release APKs.
+  - Turning either notification toggle ON checks `canScheduleExactNotifications()` and jumps straight to Android's exact-alarm permission screen (`requestExactAlarmsPermission()`) when missing (zero custom in-app banner); **Notification Diagnostics** + `Send Test (+10s)` remains hidden behind long-pressing the `Settings` title (usable in release builds).
 - **`lib/state/fasting_controller.dart`**:
   - Run `_scheduleEatingWindowIfNeeded()` **after** `await _reloadRecords()` in `endActiveFast`, `addPastFast`, `updateCompletedFast`, `deleteFastRecord`, and `importBackupJson` (so `_activeFast` is cleared and `lastCompletedFast` reflects the latest write).
   - Update `_scheduleEatingWindowIfNeeded()` to call `cancelEatingWindowEnding()` when `!_settings.notifyEatingWindow`.

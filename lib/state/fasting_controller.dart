@@ -74,6 +74,7 @@ class FastingController extends ChangeNotifier with WidgetsBindingObserver {
   List<FastRecord> get history => _history;
   AppSettings get settings => _settings;
   DatabaseService get databaseService => _databaseService;
+  NotificationService get notificationService => _notificationService;
   ValueListenable<DateTime> get clockTick => _clockTick;
   int get historyVersion => _historyVersion;
   int get localDayKey => _dayKeyFor(_clockUtc().toLocal());
@@ -226,9 +227,16 @@ class FastingController extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  Future<void> _ensureNotificationPermissions() async {
+    await _notificationService.requestPermissions();
+    if (!await _notificationService.canScheduleExactNotifications()) {
+      await _notificationService.requestExactAlarmsPermission();
+    }
+  }
+
   Future<void> setNotifyGoalReached(bool enabled) async {
     if (enabled) {
-      await _notificationService.requestPermissions();
+      await _ensureNotificationPermissions();
     }
     _settings = _settings.copyWith(notifyGoalReached: enabled);
     await _preferencesService.saveSettings(_settings);
@@ -243,7 +251,7 @@ class FastingController extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> setNotifyEatingWindow(bool enabled) async {
     if (enabled) {
-      await _notificationService.requestPermissions();
+      await _ensureNotificationPermissions();
     }
     _settings = _settings.copyWith(notifyEatingWindow: enabled);
     await _preferencesService.saveSettings(_settings);
@@ -257,7 +265,11 @@ class FastingController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _scheduleEatingWindowIfNeeded() async {
-    if (!_settings.notifyEatingWindow || _activeFast != null) return;
+    if (_activeFast != null) return;
+    if (!_settings.notifyEatingWindow) {
+      await _notificationService.cancelEatingWindowEnding();
+      return;
+    }
     final last = lastCompletedFast;
     if (last?.endTimeMs == null) {
       await _notificationService.cancelEatingWindowEnding();
@@ -360,17 +372,8 @@ class FastingController extends ChangeNotifier with WidgetsBindingObserver {
     await _databaseService.updateRecord(completed, nowUtcMs: nowMs);
     await _notificationService.cancelGoalReached();
 
-    if (_settings.notifyEatingWindow &&
-        completed.targetDurationMin < 1440) {
-      await _notificationService.scheduleEatingWindowEnding(
-        fastEndTimeUtcMs: completed.endTimeMs!,
-        targetDurationMin: completed.targetDurationMin,
-      );
-    } else {
-      await _notificationService.cancelEatingWindowEnding();
-    }
-
     await _reloadRecords();
+    await _scheduleEatingWindowIfNeeded();
     _syncTicker();
     notifyListeners();
   }
@@ -402,6 +405,7 @@ class FastingController extends ChangeNotifier with WidgetsBindingObserver {
 
     await _databaseService.insertRecord(record, nowUtcMs: nowMs);
     await _reloadRecords();
+    await _scheduleEatingWindowIfNeeded();
     notifyListeners();
   }
 
@@ -436,6 +440,7 @@ class FastingController extends ChangeNotifier with WidgetsBindingObserver {
 
     await _databaseService.updateRecord(updated, nowUtcMs: nowMs);
     await _reloadRecords();
+    await _scheduleEatingWindowIfNeeded();
     notifyListeners();
   }
 
@@ -444,9 +449,9 @@ class FastingController extends ChangeNotifier with WidgetsBindingObserver {
     await _databaseService.deleteRecord(id);
     if (wasActive) {
       await _notificationService.cancelGoalReached();
-      await _notificationService.cancelEatingWindowEnding();
     }
     await _reloadRecords();
+    await _scheduleEatingWindowIfNeeded();
     _syncTicker();
     notifyListeners();
   }
@@ -496,7 +501,7 @@ class FastingController extends ChangeNotifier with WidgetsBindingObserver {
       await _scheduleActiveGoalNotification(_activeFast!);
     } else {
       await _notificationService.cancelGoalReached();
-      await _notificationService.cancelEatingWindowEnding();
+      await _scheduleEatingWindowIfNeeded();
     }
     _syncTicker();
     notifyListeners();

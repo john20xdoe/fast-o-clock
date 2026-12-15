@@ -27,7 +27,7 @@ class TimerRing extends StatefulWidget {
   State<TimerRing> createState() => _TimerRingState();
 }
 
-class _TimerRingState extends State<TimerRing> {
+class _TimerRingState extends State<TimerRing> with WidgetsBindingObserver {
   static const Duration _frameInterval = Duration(milliseconds: 65);
 
   Timer? _emberTimer;
@@ -36,17 +36,40 @@ class _TimerRingState extends State<TimerRing> {
   double _targetEmber = 0.85;
   int _lastHopMs = 0;
   int _nextHopMs = 90;
+  bool _isAppForeground = true;
+  bool _disableAnimations = false;
 
   bool get _shouldAnimateEmber => widget.isActive && !widget.isGoalMet;
+  bool get _shouldRunTimer =>
+      _shouldAnimateEmber && _isAppForeground && !_disableAnimations;
 
   @override
   void initState() {
     super.initState();
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _isAppForeground =
+        lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _disableAnimations = MediaQuery.disableAnimationsOf(context);
+    _syncTimer();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isAppForeground = state == AppLifecycleState.resumed;
+    if (_shouldRunTimer && _emberTimer == null) {
+      _lastHopMs = 0;
+    }
     _syncTimer();
   }
 
   void _syncTimer() {
-    if (_shouldAnimateEmber) {
+    if (_shouldRunTimer) {
       _emberTimer ??= Timer.periodic(_frameInterval, (_) => _stepEmberFlicker());
     } else {
       _emberTimer?.cancel();
@@ -81,7 +104,7 @@ class _TimerRingState extends State<TimerRing> {
   @override
   void didUpdateWidget(covariant TimerRing oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_shouldAnimateEmber && _emberTimer == null) {
+    if (_shouldRunTimer && _emberTimer == null) {
       _lastHopMs = 0;
     }
     _syncTimer();
@@ -90,37 +113,39 @@ class _TimerRingState extends State<TimerRing> {
   @override
   void dispose() {
     _emberTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final trackColor = isDark
         ? Colors.white.withValues(alpha: 0.08)
         : Colors.black.withValues(alpha: 0.08);
     final emberIntensity = _shouldAnimateEmber
-        ? (disableAnimations ? 0.80 : _currentEmber)
+        ? (_disableAnimations ? 0.80 : _currentEmber)
         : 0.0;
 
     return SizedBox(
       width: widget.size,
       height: widget.size,
-      child: CustomPaint(
-        painter: _TimerRingPainter(
-          progress: widget.progress.clamp(0.0, 1.0),
-          isActive: widget.isActive,
-          isGoalMet: widget.isGoalMet,
-          isCountdown: widget.isCountdown,
-          emberIntensity: emberIntensity,
-          trackColor: trackColor,
-          strokeWidth: widget.strokeWidth,
-        ),
-        child: Center(
-          child: Padding(
-            padding: EdgeInsets.all(widget.strokeWidth * 1.8),
-            child: widget.child,
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: _TimerRingPainter(
+            progress: widget.progress.clamp(0.0, 1.0),
+            isActive: widget.isActive,
+            isGoalMet: widget.isGoalMet,
+            isCountdown: widget.isCountdown,
+            emberIntensity: emberIntensity,
+            trackColor: trackColor,
+            strokeWidth: widget.strokeWidth,
+          ),
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(widget.strokeWidth * 1.8),
+              child: widget.child,
+            ),
           ),
         ),
       ),

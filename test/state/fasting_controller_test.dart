@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:fast_oclock/services/backup_service.dart';
 import 'package:fast_oclock/services/database_service.dart';
 import 'package:fast_oclock/services/notification_service.dart';
@@ -7,6 +9,50 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class _FakeNotificationService extends NotificationService {
+  final List<({int targetEndTimeUtcMs, String protocolLabel})>
+      scheduledGoals = [];
+  final List<({int fastEndTimeUtcMs, int targetDurationMin})>
+      scheduledEatingWindows = [];
+  int cancelGoalCount = 0;
+  int cancelEatingCount = 0;
+
+  @override
+  Future<bool> requestPermissions() async => true;
+
+  @override
+  Future<void> scheduleGoalReached({
+    required int targetEndTimeUtcMs,
+    required String protocolLabel,
+  }) async {
+    scheduledGoals.add((
+      targetEndTimeUtcMs: targetEndTimeUtcMs,
+      protocolLabel: protocolLabel,
+    ));
+  }
+
+  @override
+  Future<void> scheduleEatingWindowEnding({
+    required int fastEndTimeUtcMs,
+    required int targetDurationMin,
+  }) async {
+    scheduledEatingWindows.add((
+      fastEndTimeUtcMs: fastEndTimeUtcMs,
+      targetDurationMin: targetDurationMin,
+    ));
+  }
+
+  @override
+  Future<void> cancelGoalReached() async {
+    cancelGoalCount++;
+  }
+
+  @override
+  Future<void> cancelEatingWindowEnding() async {
+    cancelEatingCount++;
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -226,6 +272,128 @@ void main() {
 
       await controller.updateBedtime(null);
       expect(controller.settings.bedtimeMinutesOfDay, isNull);
+    });
+
+    test('schedules and cancels goal and eating-window notifications across lifecycle',
+        () async {
+      final fakeNotif = _FakeNotificationService();
+      final notifController = FastingController(
+        databaseService: dbService,
+        preferencesService: prefsService,
+        notificationService: fakeNotif,
+        backupService: backupService,
+        clockUtc: () => fakeNowUtc,
+      );
+      await notifController.init();
+      await notifController.setNotifyEatingWindow(true);
+      fakeNotif.cancelEatingCount = 0;
+
+      // Start fast -> cancels eating window, schedules goal
+      final startMs = fakeNowUtc.millisecondsSinceEpoch;
+      await notifController.startFast(startTimeUtcMs: startMs);
+      expect(fakeNotif.cancelEatingCount, 1);
+      expect(fakeNotif.scheduledGoals.length, 1);
+      expect(
+        fakeNotif.scheduledGoals.last.targetEndTimeUtcMs,
+        startMs + 960 * 60000,
+      );
+
+      // Update active fast -> reschedules goal
+      await notifController.updateActiveFast(
+        protocolId: '18_6',
+        targetDurationMin: 1080,
+      );
+      expect(fakeNotif.scheduledGoals.length, 2);
+      expect(
+        fakeNotif.scheduledGoals.last.targetEndTimeUtcMs,
+        startMs + 1080 * 60000,
+      );
+
+      // End fast under selected default protocol (16:8 -> 960m) after reload
+      fakeNowUtc = fakeNowUtc.add(const Duration(hours: 5));
+      await notifController.endActiveFast(
+        endTimeUtcMs: fakeNowUtc.millisecondsSinceEpoch,
+      );
+      expect(fakeNotif.cancelGoalCount, 1);
+      expect(fakeNotif.scheduledEatingWindows.length, 1);
+      expect(
+        fakeNotif.scheduledEatingWindows.last.fastEndTimeUtcMs,
+        fakeNowUtc.millisecondsSinceEpoch,
+      );
+      expect(fakeNotif.scheduledEatingWindows.last.targetDurationMin, 960);
+
+      // Start another fast then discard it -> eating window refreshes from last completed
+      await notifController.startFast(
+        startTimeUtcMs: fakeNowUtc.millisecondsSinceEpoch,
+      );
+      final activeId = notifController.activeFast!.id;
+      await notifController.deleteFastRecord(activeId);
+      expect(fakeNotif.cancelGoalCount, 2);
+      expect(fakeNotif.scheduledEatingWindows.length, 2);
+
+      // Add a newer past fast & update it -> eating window updates
+      fakeNowUtc = fakeNowUtc.add(const Duration(hours: 8));
+      final newerEnd = fakeNowUtc.millisecondsSinceEpoch;
+      await notifController.addPastFast(
+        protocolId: '14_10',
+        targetDurationMin: 840,
+        startTimeUtcMs: newerEnd - 6 * 3600000,
+        endTimeUtcMs: newerEnd,
+      );
+      expect(fakeNotif.scheduledEatingWindows.length, 3);
+      expect(fakeNotif.scheduledEatingWindows.last.fastEndTimeUtcMs, newerEnd);
+
+      final latestId = notifController.history.first.id;
+      await notifController.updateCompletedFast(
+        id: latestId,
+        protocolId: '14_10',
+        targetDurationMin: 840,
+        startTimeUtcMs: newerEnd - 7 * 3600000,
+        endTimeUtcMs: newerEnd - 600000,
+      );
+      expect(fakeNotif.scheduledEatingWindows.length, 4);
+      expect(
+        fakeNotif.scheduledEatingWindows.last.fastEndTimeUtcMs,
+        newerEnd - 600000,
+      );
+
+      // Delete past fast -> refreshes eating window from remaining completed fast
+      await notifController.deleteFastRecord(latestId);
+      expect(fakeNotif.scheduledEatingWindows.length, 5);
+
+      // Backup import (replaceAll with no active fast) -> refreshes eating window
+      final backupJson = jsonEncode({
+        'schemaVersion': 2,
+        'appId': 'com.neurral.fast_oclock',
+        'exportedAtMs': fakeNowUtc.millisecondsSinceEpoch,
+        'settings': {
+          'defaultProtocolId': '16_8',
+          'customDurationMin': 960,
+          'themeMode': 'dark',
+          'notifyGoalReached': true,
+          'notifyEatingWindow': true,
+          'showRemainingTime': false,
+        },
+        'records': [
+          {
+            'id': 'imp_1',
+            'protocolId': '16_8',
+            'startTimeMs': newerEnd - 16 * 3600000,
+            'endTimeMs': newerEnd,
+            'targetDurationMin': 960,
+            'createdAtMs': newerEnd - 16 * 3600000,
+            'updatedAtMs': newerEnd,
+          },
+        ],
+      });
+      await notifController.importBackupJson(
+        backupJson,
+        mode: BackupImportMode.replaceAll,
+      );
+      expect(fakeNotif.scheduledEatingWindows.length, 6);
+      expect(fakeNotif.scheduledEatingWindows.last.fastEndTimeUtcMs, newerEnd);
+
+      notifController.dispose();
     });
   });
 }

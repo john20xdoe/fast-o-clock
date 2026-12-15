@@ -132,7 +132,7 @@ Grouped into clean list sections:
 2. **Notifications**:
    - `Fasting Goal Reached` switch (`fast_oclock_goal_met` channel)
    - `Eating Window Ending` switch (`fast_oclock_eating_ending` channel; `"Reminds you to start your next fast for protocols under 24h"`)
-   - *(Sprint 3)* Release-visible **Notification Diagnostics** row showing exact-alarm & notification permission status, an action to grant exact alarms, and a `Send Test (+10s)` button to verify delivery on device.
+   - *(Sprint 3)* Enabling either notification switch requests `POST_NOTIFICATIONS` and opens Android's exact-alarm permission screen directly when missing (no custom in-app banner); **Notification Diagnostics** + `Send Test (+10s)` stays hidden behind long-pressing the `Settings` title.
 3. **Appearance**:
    - Theme segmented control (`Dark` / `Light` / `System`)
 4. **Data & Family Backup**:

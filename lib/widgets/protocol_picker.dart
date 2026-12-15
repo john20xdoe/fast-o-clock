@@ -50,7 +50,7 @@ class _ProtocolPickerState extends State<ProtocolPicker> {
   void initState() {
     super.initState();
     _selectedId = widget.selectedProtocolId;
-    _customHours = (widget.currentCustomDurationMin ~/ 60).clamp(1, 168);
+    _customHours = (widget.currentCustomDurationMin ~/ 60).clamp(1, 72);
   }
 
   @override

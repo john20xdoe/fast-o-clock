@@ -9,12 +9,20 @@ import 'package:share_plus/share_plus.dart';
 
 import '../models/fast_protocol.dart';
 import '../services/backup_service.dart';
+import '../services/notification_service.dart';
 import '../state/fasting_controller.dart';
 import '../widgets/protocol_picker.dart';
 import '../widgets/tumbler_date_time_picker.dart';
 
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  bool _showDebugTools = false;
 
   @override
   Widget build(BuildContext context) {
@@ -33,10 +41,17 @@ class SettingsScreen extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             children: [
-              Text(
-                'Settings',
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
+              GestureDetector(
+                onLongPress: () {
+                  setState(() {
+                    _showDebugTools = !_showDebugTools;
+                  });
+                },
+                child: Text(
+                  'Settings',
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
               const SizedBox(height: 16),
@@ -118,33 +133,9 @@ class SettingsScreen extends StatelessWidget {
 
               // Section 2: Notifications
               _buildSectionTitle(context, 'Notifications'),
-              Card(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Column(
-                  children: [
-                    SwitchListTile(
-                      secondary: const Icon(Icons.notifications_active_outlined),
-                      title: const Text('Fasting Goal Reached'),
-                      subtitle: const Text(
-                        'Notify when your target fasting duration is complete',
-                      ),
-                      value: settings.notifyGoalReached,
-                      onChanged: (val) => controller.setNotifyGoalReached(val),
-                    ),
-                    const Divider(height: 1),
-                    SwitchListTile(
-                      secondary: const Icon(Icons.restaurant_outlined),
-                      title: const Text('Eating Window Ending'),
-                      subtitle: const Text(
-                        'Reminds you to start your next fast for protocols under 24h',
-                      ),
-                      value: settings.notifyEatingWindow,
-                      onChanged: (val) => controller.setNotifyEatingWindow(val),
-                    ),
-                  ],
-                ),
+              _NotificationsCard(
+                controller: controller,
+                showDebugTools: _showDebugTools,
               ),
               const SizedBox(height: 16),
 
@@ -223,7 +214,7 @@ class SettingsScreen extends StatelessWidget {
                       ),
                       onTap: () => _importBackup(context, controller),
                     ),
-                    if (kDebugMode) ...[
+                    if (kDebugMode || _showDebugTools) ...[
                       const Divider(height: 1),
                       ListTile(
                         leading: const Icon(Icons.bug_report_outlined),
@@ -435,5 +426,176 @@ class SettingsScreen extends StatelessWidget {
         SnackBar(content: Text('Import failed: $e')),
       );
     }
+  }
+}
+
+class _NotificationsCard extends StatefulWidget {
+  final FastingController controller;
+  final bool showDebugTools;
+
+  const _NotificationsCard({
+    required this.controller,
+    required this.showDebugTools,
+  });
+
+  @override
+  State<_NotificationsCard> createState() => _NotificationsCardState();
+}
+
+class _NotificationsCardState extends State<_NotificationsCard>
+    with WidgetsBindingObserver {
+  bool _loading = true;
+  bool _alertsEnabled = false;
+  bool _exactAlarmsAllowed = false;
+  int _pendingCount = 0;
+  bool _sendingTest = false;
+
+  NotificationService get _service => widget.controller.notificationService;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refreshStatus();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshStatus();
+    }
+  }
+
+  Future<void> _refreshStatus() async {
+    if (!_service.isInitialized) {
+      if (!mounted) return;
+      setState(() {
+        _alertsEnabled = false;
+        _exactAlarmsAllowed = false;
+        _pendingCount = 0;
+        _loading = false;
+      });
+      return;
+    }
+    final alerts = await _service.areNotificationsEnabled();
+    final exact = await _service.canScheduleExactNotifications();
+    final pending = await _service.pendingNotificationRequests();
+    if (!mounted) return;
+    setState(() {
+      _alertsEnabled = alerts;
+      _exactAlarmsAllowed = exact;
+      _pendingCount = pending.length;
+      _loading = false;
+    });
+  }
+
+  Future<void> _sendTestNotification() async {
+    if (_sendingTest) return;
+    setState(() => _sendingTest = true);
+    final res = await _service.sendTestNotification(scheduled: true);
+    await _refreshStatus();
+    if (!mounted) return;
+    setState(() => _sendingTest = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(res.message)),
+    );
+  }
+
+  Widget _buildDiagnostics(ThemeData theme) {
+    final lastError = _service.lastError;
+    final statusText = _loading
+        ? 'Checking notification status...'
+        : 'Alerts: ${_alertsEnabled ? "Allowed" : "Off"} · '
+            'Exact Alarms: ${_exactAlarmsAllowed ? "Allowed" : "Inexact"} · '
+            'Pending: $_pendingCount';
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Notification Diagnostics',
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            statusText,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          if (lastError != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Last error: $lastError',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          FilledButton.tonalIcon(
+            onPressed: _sendingTest ? null : _sendTestNotification,
+            icon: const Icon(Icons.notification_add_outlined, size: 18),
+            label: Text(_sendingTest ? 'Sending...' : 'Send Test (+10s)'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final controller = widget.controller;
+    final settings = controller.settings;
+
+    return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        children: [
+          SwitchListTile(
+            secondary: const Icon(Icons.notifications_active_outlined),
+            title: const Text('Fasting Goal Reached'),
+            subtitle: const Text(
+              'Notify when your target fasting duration is complete',
+            ),
+            value: settings.notifyGoalReached,
+            onChanged: (val) async {
+              await controller.setNotifyGoalReached(val);
+              await _refreshStatus();
+            },
+          ),
+          const Divider(height: 1),
+          SwitchListTile(
+            secondary: const Icon(Icons.restaurant_outlined),
+            title: const Text('Eating Window Ending'),
+            subtitle: const Text(
+              'Reminds you to start your next fast for protocols under 24h',
+            ),
+            value: settings.notifyEatingWindow,
+            onChanged: (val) async {
+              await controller.setNotifyEatingWindow(val);
+              await _refreshStatus();
+            },
+          ),
+          if (widget.showDebugTools) ...[
+            const Divider(height: 1),
+            _buildDiagnostics(theme),
+          ],
+        ],
+      ),
+    );
   }
 }

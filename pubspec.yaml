@@ -13,8 +13,8 @@ dependencies:
   path: ^1.9.0
   shared_preferences: ^2.5.6
   provider: ^6.1.2
-  flutter_local_notifications: ^18.0.1
-  timezone: ^0.10.0
+  flutter_local_notifications: ^23.0.0
+  timezone: ^0.11.0
   intl: ^0.20.1
   share_plus: ^13.3.1
   file_picker: ^13.4.1
