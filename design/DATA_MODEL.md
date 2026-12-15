@@ -4,7 +4,7 @@ Specifications for SQLite schema, preferences keys, domain models, overlap valid
 
 ---
 
-## 1. SQLite Schema (`fast_oclock.db`, Version `1`)
+## 1. SQLite Schema (`fast_oclock.db`, Version `2`)
 
 ### Table: `fast_records`
 
@@ -19,6 +19,8 @@ CREATE TABLE fast_records (
     target_duration_min INTEGER NOT NULL, -- Target duration in minutes (> 0)
     note TEXT,                            -- Optional completion note
     mood TEXT,                            -- Optional mood tag ('great', 'okay', 'challenging', 'bad')
+    is_clean INTEGER NOT NULL DEFAULT 1,  -- 1 = Clean (0 kcal), 0 = Modified (low-cal aid)
+    end_reason TEXT,                      -- Nullable early-end reason ('hungry', 'social', 'unwell', 'other')
     created_at_ms INTEGER NOT NULL,       -- UTC epoch milliseconds
     updated_at_ms INTEGER NOT NULL        -- UTC epoch milliseconds
 );
@@ -44,6 +46,8 @@ END;
 CREATE INDEX idx_fast_records_start ON fast_records (start_time_ms DESC);
 CREATE INDEX idx_fast_records_end   ON fast_records (end_time_ms DESC);
 ```
+
+- **Migration (`v1 → v2`)**: `DatabaseService._onUpgrade` adds `is_clean INTEGER NOT NULL DEFAULT 1` and `end_reason TEXT`.
 
 ### Derived Record Properties (`FastRecord` Dart Model)
 
@@ -93,7 +97,11 @@ All record insertions and start/end edits must pass interval validation before S
 | `20_4` | `20:4` | 20h (`1200` min) | 4h (`240` min) | Yes |
 | `23_1` | `23:1 (OMAD)` | 23h (`1380` min) | 1h (`60` min) | Yes |
 | `36_0` | `36h (Monk)` | 36h (`2160` min) | N/A | No (`target >= 24h`) |
-| `custom` | `Custom` | User-defined (`60..10080` min / 1h..168h) | `24h - target` if `< 24h`, else N/A | Only when `target < 1440` min |
+| `custom` | `Custom` | User-defined (`60..4320` min / 1h..72h) | `24h - target` if `< 24h`, else N/A | Only when `target < 1440` min |
+
+#### Planned Architecture (Sprint 4): Two Fasting Types
+- **Time-Restricted Eating (TRE)**: Sub-24h daily fast/eat cycles (`14:10`, `16:8`, `18:6`, `20:4`, `23:1`, custom `<24h`) with an active eating-window countdown and `fast_oclock_eating_ending` notification.
+- **Full-Day Fasting**: `>=24h` / calendar-day / recurring fasts (`24h`, `36h`, multi-day, ADF, 1d/wk, 5-day) with goal-only notifications and dedicated streak/calendar accounting (no eating-window countdown).
 
 ### 3.2 Metabolic Stages (`MetabolicStage`)
 
@@ -121,12 +129,13 @@ Computed from elapsed fasting hours (`elapsedHours = elapsed.inSeconds / 3600.0`
 | `pref_notify_goal_reached` | `bool` | `true` | Schedule local alert when target duration is reached |
 | `pref_notify_eating_window` | `bool` | `false` | Schedule local alert 15m before eating window ends (`<24h` protocols) |
 | `pref_show_remaining_time` | `bool` | `false` | Timer display preference (`false` = Elapsed, `true` = Remaining) |
+| `pref_bedtime_minutes_of_day` | `int?` | `null` | Typical bedtime in minutes past midnight (`0..1439`) for late-night start tagging |
 
 ---
 
 ## 5. Streak & Timeline Summary Metrics Algorithm (`TimelineSnapshot`)
 
-### Global Streaks (Always All-Time, Unclipped by Range Tabs)
+### Global All-Time KPIs & Streaks
 1. Filter `history` to completed fasts where `isGoalMet == true` (`end_time_ms - start_time_ms >= target_duration_min * 60000`).
 2. Map each qualifying fast's `end_time_ms` to its local calendar date `DateTime(year, month, day)` and collect into `qualifyingDays`.
 3. **Current Streak**:
@@ -135,28 +144,23 @@ Computed from elapsed fasting hours (`elapsedHours = elapsed.inSeconds / 3600.0`
    - Otherwise, walk backward day-by-day from `today` (if present) else `yesterday` using `DateTime(y, m, d - 1)` while present.
 4. **Best Streak**:
    - Sort unique `qualifyingDays` ascending and find the longest consecutive `+1 day` run (`DateTime(y, m, d + 1)` for DST safety).
+5. **All-Time KPIs**:
+   - `totalCompletedFasts`: count of all completed fasts.
+   - `goalMetCount`: count with `isGoalMet == true`.
+   - `goalMetPercent`: `round(goalMetCount / totalCompletedFasts * 100)` (`0` when empty).
+   - `allTimeAverageDuration`: mean `(endTimeMs - startTimeMs)` across all completed fasts (`Duration.zero` when empty).
 
-### Range-Scoped KPIs (`7D`, `30D`, `All`)
-- **Range Window** (by local `endTimeLocal` calendar day):
-  - `7D`: `today - 6` through `today`
-  - `30D`: `today - 29` through `today`
-  - `All`: all completed records
-- **Metrics in Range**:
-  - `totalFastsInRange`: count of completed fasts in range
-  - `goalMetCountInRange`: count with `isGoalMet == true`
-  - `completionPercentInRange`: `round(goalMetCountInRange / totalFastsInRange * 100)` (`0` when empty)
-  - `averageDurationInRange`: mean `(endTimeMs - startTimeMs)` across fasts in range (`Duration.zero` when empty)
-  - `longestDurationInRange`: max `(endTimeMs - startTimeMs)` across fasts in range (`Duration.zero` when empty)
-- **Filter Counts & History List Scope**: `allCount`, `goalMetCount`, `endedEarlyCount`, `withNotesCount`, and month-grouped history cards are scoped to the selected range (`7D`, `30D`, `All`) and then filtered by the selected filter chip (`All`, `Goal Met`, `Ended Early`, `Notes`). `currentStreak` and `bestStreak` remain global (all-time).
+### Visible-Month Calendar (`CalendarDaySummary`)
+- Built for each day `1..daysInMonth` of `visibleMonth` (defaulting to the current local month):
+  - **Daily-best-fast precedence**: When multiple completed fasts end on the same local calendar day, select the best single fast (`goalMet` beats `endedEarly`, tie-break by longest elapsed duration).
+  - Status is `goalMet`, `endedEarly`, or `none`.
+  - `isToday` marks today; `hasActiveFast` is true when `isToday && activeFast != null` (active-only today shows outline ring and tooltip `"Active"`).
 
-### Chart Buckets (`ChartBarBucket`)
-- **`7D` / `30D` (Daily Single-Best-Fast Buckets)**:
-  - One bucket per local calendar day (`today - 6 .. today` or `today - 29 .. today`).
-  - When multiple completed fasts end on the same calendar day, select the **best/longest single fast** (`goalMet` beats `completedBelowGoal`, tie-break by longest elapsed duration) as `primaryRecord` and record `recordCount` + `goalMetCount` without summing durations.
-  - If `today` has 0 completed fasts and `activeFast != null`, mark `status = active` with `duration = activeFast.elapsedDuration(nowUtc)` and `primaryRecord = null`.
-- **`All` (Weekly-Average Buckets)**:
-  - Up to 12 rolling 7-day windows ending `today` (`primaryRecord = null`, `isWeekly = true`).
-  - `duration` is the mean fast duration in that week; `status` is `goalMet` if `duration.inMinutes >= defaultTargetMin || goalMetCount * 2 >= recordCount`, `completedBelowGoal` if `recordCount > 0` below threshold, or `none`.
+### Visible-Month Spine Rows (`TimelineMonthHeader` & `TimelineRecordItem`)
+- Completed fasts whose local `endTimeLocal` falls in `visibleMonth` are grouped under a `TimelineMonthHeader` (`title`, `fastCount`, `goalMetPercent`, `avgDurationLabel`) followed by 3-line `TimelineRecordItem` rows:
+  - **Line 1**: `startDateLabel` (`NOV 25`), `weekdayLabel` (`WED`), `patternTag` (`14:10`, `16:8`, etc.), and `Goal Met` / `Ended Early` badge.
+  - **Line 2**: `baseDurationLabel` + optional `excessLabel` (`+2h 02m`) or `shortfallLabel` (`-3h 59m`).
+  - **Line 3**: `timeWindowLabel` (`12:11 PM – 4:15 AM`), `isClean` (`Modified` chip when false), `endReasonLabel` (when ended early), and `isLateNightStart` using modular minute distance `((startMin - bedtimeMin + 1440) % 1440) >= 1320 || <= 240` (handles post-midnight bedtimes).
 
 ---
 
@@ -166,7 +170,7 @@ Computed from elapsed fasting hours (`elapsedHours = elapsed.inSeconds / 3600.0`
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "appId": "com.neurral.fast_oclock",
   "exportedAtMs": 1795238400000,
   "settings": {
@@ -175,7 +179,8 @@ Computed from elapsed fasting hours (`elapsedHours = elapsed.inSeconds / 3600.0`
     "themeMode": "dark",
     "notifyGoalReached": true,
     "notifyEatingWindow": false,
-    "showRemainingTime": false
+    "showRemainingTime": false,
+    "bedtimeMinutesOfDay": 1380
   },
   "records": [
     {
@@ -186,6 +191,8 @@ Computed from elapsed fasting hours (`elapsedHours = elapsed.inSeconds / 3600.0`
       "targetDurationMin": 960,
       "note": "Felt energized",
       "mood": "great",
+      "isClean": true,
+      "endReason": null,
       "createdAtMs": 1795152000000,
       "updatedAtMs": 1795209600000
     }
@@ -194,7 +201,7 @@ Computed from elapsed fasting hours (`elapsedHours = elapsed.inSeconds / 3600.0`
 ```
 
 ### Import Modes
-Both modes validate `schemaVersion == 1` and run within a single SQLite transaction:
+Both modes validate `schemaVersion` in `1..2` (restoring `v1` backups with backward-compatible defaults: `isClean = true`, `endReason = null`, `bedtimeMinutesOfDay = null`) and run within a single SQLite transaction:
 
 1. **Merge by ID (Recommended Default)**:
    - For each incoming record:
@@ -203,4 +210,4 @@ Both modes validate `schemaVersion == 1` and run within a single SQLite transact
      - Valid candidates are inserted/updated; conflicting records are skipped and reported (`Imported X, Updated Y, Skipped Z conflicting`).
 2. **Replace All**:
    - Validate all incoming records (no overlaps, >= 4h completed duration, at most one active fast).
-   - `DELETE FROM fast_records`, insert all incoming records, apply incoming `settings`, and reschedule notifications for any active fast.
+   - `DELETE FROM fast_records`, insert all incoming records, apply incoming `settings`, and reschedule notifications for active or idle eating-window state.

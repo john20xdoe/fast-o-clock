@@ -65,8 +65,10 @@ flowchart LR
 
 #### Three Operational States
 1. **Idle (No Active Fast)**:
-   - Top displays `AppBrandTitle` (`Fast O'Clock` + `time to fast`).
-   - Center `TimerRing` displays `restaurant_rounded` icon, smart status (`"Ready to Fast?"` when `lastCompletedFast == null`, `target >= 24h`, or within 1h / past eating window; else `"Your time to eat"`), and `"Goal: XX hours"` (singular/plural + mins for custom).
+   - Top displays `AppBrandTitle` (`Fast O'Clock` + `your time to fast`).
+   - Center `TimerRing` displays `restaurant_rounded` icon and smart status:
+     - **Active Eating Window** (when `lastCompletedFast != null`, selected protocol `< 24h`, and `elapsedSinceLastEnd < eatingWindow`): displays `"Your time to eat"`, remaining eating-window duration (e.g., `7h`), and `"Until: <time>"` (hiding `"Goal:"`).
+     - **Ready to Fast** (when `history.isEmpty`, protocol `>= 24h`, or eating window ended): displays `"Ready to Fast?"` and `"Goal: XX hours"` (singular/plural + mins for custom).
    - Above bottom action row: tappable `"Last fast ended XX ago"` pill (jumps to `TimelineScreen` with `focusedRecordId = lastFast.id`).
    - Bottom row: `[Protocol Preset]` chip on left + **Begin Fast** primary button on right.
 2. **Fasting — In Progress (`elapsed < target`)**:
@@ -86,48 +88,37 @@ flowchart LR
 +---------------------------------------------+
 | Timeline                      [+ Log Fast]  |
 +---------------------------------------------+
-|       ( 7D )   |   30D   |   All            |
+|                  ALL-TIME                   |
+|  1d Streak      | 13h 39m Avg  | 73% Met    |
+|  Best 12d       | 30 fasts     | 22/30      |
 +---------------------------------------------+
-|  🔥 1d Streak (Best 12d)   ✅ 73% Met (22/30)|
-|  ⏱ 13h 39m Avg             🏆 18h 12m Best  |
+|  <           November 2026               >  |
+|   S   M   T   W   T   F   S                 |
+|  ... (22) (23) [24] ...                     |
 +---------------------------------------------+
-|20h |                                        |  <- Full-width edge-to-edge chart
-|16h |- - - - - - - - - - - - - Default 16h - |
-|    |   █     ▄     █     █     ▆     ○    · |
-|    |  W 18  T 19  F 20  S 21  S 22  M 23 T24|
-|      [Mon, Nov 23 · 16h 26m / 16h · Edit]   |
-+---------------------------------------------+
-| (All 30) (Goal Met 22) (Early 8) (Notes 9)  |
-+---------------------------------------------+
-|  NOVEMBER 2026      24 fasts · 75% · 14h10m |
-| +-----------------------------------------+ |
-| |▎ NOV 23 • MON • 11:07 AM   [16:8] +26m  | |
-| |▎ 16h 26m [Ketosis] from 6:41 PM 😐 Okay | |
-| |▎ ████████████████████████████████       | |
-| +-----------------------------------------+ |
+|  NOVEMBER 2026      24 fasts · 75% · avg 14h|
+|  ●  +-------------------------------------+ |
+|  │  | NOV 25 • WED       [16:8] [Goal Met]| |
+|  │  | 16h 00m +26m                        | |
+|  │  | 12:11 PM – 4:37 AM  [Modified]      | |
+|  ▼  +-------------------------------------+ |
 +---------------------------------------------+
 ```
 
 1. **Compact Header**: `Timeline` title left + `+ Log Fast` `FilledButton.tonalIcon` right (no floating action button overlapping bottom cards).
-2. **Range Selector (`7D` | `30D` | `All`)**: Scopes the `Goal Met %`, `Average`, `Longest` KPIs, chart, filter chip counts, and history list. Defaults to `30D` when `history.length > 7`, else `7D`. `Streak (Best Xd)` stays **global (all-time)** regardless of selected range.
-3. **Compact 2×2 KPI Strip + Full-Width Edge-to-Edge `DurationBarChart`**:
-   - Chart sits in its own full-bleed section (`0` outer horizontal padding, `124dp` height) with overlaid left Y-axis badges (`10h`, `20h`), dashed **`Default <Xh>`** reference line painted above bars, Emerald (`#00C853`) Goal Met bars, Amber (`#FF8A00`) Ended Early bars, primary-outlined Active bar, and muted baseline dots for empty days.
-   - `7D` / `30D` plot one bar per local calendar day using the day's best/longest single fast (without summing multi-fast days).
-   - `All` plots up to 12 weekly-average buckets (read-only on tap).
-   - Tapping a daily bar shows an inset inline readout pill (`Mon, Nov 23 · 16h 26m / 16h · Goal Met`); tapping the readout opens `FastEditorSheet` directly.
-4. **Filter Chips & Empty State**:
-   - Horizontally scrollable `ChoiceChip` row (`All`, `Goal Met`, `Ended Early`, `Notes` with range-scoped counts).
-   - When `history.isNotEmpty` and the active range or filter matches 0 fasts, displays `"No fasts in this period"` / `"No fasts match this filter"` with a `"Show All"` reset action.
-5. **Month-Grouped History List (`SliverList.builder`)**:
-   - Displays range-scoped history filtered by the active chip, grouped under compact month headers (`NOVEMBER 2026` + `count · % met · avg`).
-   - **Compact Record Row (~96–112dp)**:
-     - 4dp left status rail (`#00C853` Goal Met / `#FF8A00` Ended Early).
-     - Top row: `MMM d • EEE` all-caps smaller + `•` + larger bold end time (`NOV 23 • MON • 11:07 AM`), protocol pill (`16:8`), and goal delta (`+26m` / `-3h 17m`).
-     - Middle row: bold tabular duration (`16h 26m`), metabolic stage pill (`Ketosis`, `Autophagy`, etc.), `from <start time>`, and **distinct mood icon + tint** (`Great`, `Okay`, `Challenging`, `Bad`).
-     - Optional note preview (up to 2 lines, shown only when note exists).
-     - Bottom 3dp goal progress hairline (`0%..100%`).
+2. **All-Time 3-Stat KPI Strip**: Compact card labeled `ALL-TIME` displaying global `Streak` (`Best Xd`), `Avg Duration` (`N fasts`), and `Goal Met` (`%` + `met/total`).
+3. **Month Calendar (`TimelineCalendar`)**:
+   - `< Month YYYY >` navigation with 7-column Sun–Sat grid (`S M T W T F S`).
+   - Emerald (`#00C853`) = Goal Met, Amber (`#FF8A00`) = Ended Early, Blank = No record, Ring = Today/Active.
+   - Tapping a day displays a tooltip chip (`16h 00m · Goal Met`, `Ended Early`, `Active`, or `No fast`).
+4. **Month-Scoped Vertical Spine & Neutral History Cards (`SliverList.builder`)**:
+   - Filters completed fasts to the selected `visibleMonth`, grouped under a month header (`NOVEMBER 2026` + `count · % · avg`), with an empty-month state (`"No fasts in <Month YYYY>"`).
+   - Left vertical spine (`●──│...▼`) alongside neutral 3-line cards (green/amber reserved strictly for `Goal Met` / `Ended Early` badge and delta):
+     - **Line 1**: `NOV 25 • WED` + neutral `[Pattern]` chip + `Goal Met` / `Ended Early` badge.
+     - **Line 2**: Base duration + optional green excess (`+26m`) or red strikeout shortfall (`-3h 17m`).
+     - **Line 3**: Plain `timeWindowLabel` (`12:11 PM – 4:37 AM`) + optional neutral chips (`Modified`, `Late-night`, or `End Reason`), plus optional 2-line note preview.
    - Scroll offset preserved via `PageStorageKey('timeline_scroll')`.
-   - `focusedRecordId` (from `FastingScreen` `"Last fast ended"` pill) auto-clears conflicting filter/range if needed, scrolls to the target card, pulses a brief highlight border, and clears via `onFocusedRecordHandled`.
+   - `focusedRecordId` (from `FastingScreen` `"Last fast ended"` pill) auto-switches `visibleMonth` if needed, scrolls to the target card, pulses a brief highlight border, and clears via `onFocusedRecordHandled`.
    - **Tap Card**: Opens `FastEditorSheet` (`editPast`) to edit or delete record (with confirmation dialog).
 
 ---
@@ -137,9 +128,11 @@ flowchart LR
 Grouped into clean list sections:
 1. **Fasting Preferences**:
    - `Fasting Patterns` selector (`ProtocolPicker`)
+   - `Typical Bedtime` (`TumblerDateTimePicker` time-only modal + clear action) for late-night fast tagging
 2. **Notifications**:
-   - `Fasting Goal Reached` switch
-   - `Eating Window Ending` switch (`"Reminds you to start your next fast for protocols under 24h"`)
+   - `Fasting Goal Reached` switch (`fast_oclock_goal_met` channel)
+   - `Eating Window Ending` switch (`fast_oclock_eating_ending` channel; `"Reminds you to start your next fast for protocols under 24h"`)
+   - *(Sprint 3)* Release-visible **Notification Diagnostics** row showing exact-alarm & notification permission status, an action to grant exact alarms, and a `Send Test (+10s)` button to verify delivery on device.
 3. **Appearance**:
    - Theme segmented control (`Dark` / `Light` / `System`)
 4. **Data & Family Backup**:
@@ -155,5 +148,7 @@ Grouped into clean list sections:
 
 ### `FastEditorSheet` (`editActiveStart`, `completeActive`, `editPast`, `addPast`)
 - **`editActiveStart` (`Edit Ongoing Fast`)**: Displays inline `TumblerDateTimePicker` for start time, live overlap/future validation, and bottom `[Delete | Save]` row.
-- **`completeActive` (`Break your fast:`)**: Protocol chip, compact Start/End panels (End Time opens `TumblerDateTimePicker`), goal-met encouragement banner, mood chips (`Great!`, `Okay`, `Challenging`, `Bad`), optional `Note` (max 280 chars), and bottom `[Delete | Save to Timeline]` row.
-- **`editPast` / `addPast`**: Protocol list tile (`ProtocolPicker`), Start/End `ListTile`s opening `TumblerDateTimePicker`, mood chips, optional `Note`, live validation banner (including 4-hour minimum duration and SQLite overlap check), and **Save** CTA (with header trash icon in `editPast`).
+- **`completeActive` (`Break your fast:`)**: Protocol chip, compact Start/End panels (End Time opens `TumblerDateTimePicker`), goal-met encouragement banner, mood chips (`Great!`, `Okay`, `Challenging`, `Bad`), `Clean` | `Modified` fast-quality toggle with calorie-deficit helper copy, conditional `Early-End Reason` chips (`Hungry`, `Social`, `Dizzy / Unwell`, `Other` shown when `< target`), collapsed `+ Add note` trigger (max 280 chars), and bottom `[Delete | Save to Timeline]` row.
+- **`editPast` / `addPast`**: Compact `Target Hours` chip row (with `Custom` opening `ProtocolPicker`), Start/End time panels opening `TumblerDateTimePicker`, mood chips, `Clean` | `Modified` toggle, conditional `Early-End Reason` chips, collapsed `+ Add note`, live validation banner (including 4-hour minimum duration and SQLite overlap check), and **Save** CTA (with header trash icon in `editPast`).
+
+> **Planned (Sprint 4)**: Pattern selection and timer UX will distinguish **Time-Restricted Eating (TRE)** (`<24h` daily cycles) vs **Full-Day Fasting** (`>=24h` / full-day / recurring schedules).
