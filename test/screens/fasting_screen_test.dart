@@ -124,4 +124,36 @@ void main() {
 
     await cleanupController(tester);
   });
+
+  testWidgets('tapping Begin Fast opens Begin your fast sheet before starting fast',
+      (WidgetTester tester) async {
+    await tester.runAsync(() async {
+      await controller.init();
+    });
+
+    await tester.pumpWidget(buildHarness());
+    await tester.pump();
+
+    await tester.tap(find.text('Begin Fast'));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(controller.activeFast, isNull);
+    expect(find.text('Begin your fast:'), findsOneWidget);
+    expect(find.text('Start Time'), findsOneWidget);
+    expect(find.text('Estimated End Time'), findsOneWidget);
+
+    await tester.tap(find.text('Start Fast'));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(controller.activeFast, isNotNull);
+    expect(controller.activeFast!.startTimeMs, fakeNowUtc.millisecondsSinceEpoch);
+
+    await cleanupController(tester);
+  });
 }

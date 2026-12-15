@@ -737,8 +737,24 @@ class FastingScreen extends StatelessWidget {
     BuildContext context,
     FastingController controller,
   ) async {
+    final protocol = controller.selectedProtocol;
+    final nowMs = controller.nowUtc.millisecondsSinceEpoch;
+    final result = await FastEditorSheet.show(
+      context,
+      mode: FastEditorMode.startNew,
+      databaseService: controller.databaseService,
+      initialProtocolId: protocol.id,
+      initialTargetDurationMin: protocol.targetDurationMin,
+      initialStartTimeUtcMs: nowMs,
+      clockUtc: () => controller.nowUtc,
+    );
+    if (result == null) return;
     try {
-      await controller.startFast();
+      await controller.startFast(
+        startTimeUtcMs: result.startTimeUtcMs,
+        protocolId: result.protocolId,
+        targetDurationMin: result.targetDurationMin,
+      );
     } on FastValidationException catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

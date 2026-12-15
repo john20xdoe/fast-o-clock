@@ -1,3 +1,4 @@
+import 'package:fast_oclock/models/fast_record.dart';
 import 'package:fast_oclock/services/database_service.dart';
 import 'package:fast_oclock/widgets/fast_editor_sheet.dart';
 import 'package:flutter/material.dart';
@@ -177,6 +178,107 @@ void main() {
           find.widgetWithText(FilledButton, 'Save'),
         );
         expect(saveButton.onPressed, isNull);
+      },
+    );
+  });
+
+  group('FastEditorMode.startNew', () {
+    testWidgets(
+      'renders Begin your fast sheet with Start Time, Target End, and enabled Start Fast',
+      (tester) async {
+        await tester.pumpWidget(
+          wrapSheet(
+            FastEditorSheet(
+              mode: FastEditorMode.startNew,
+              databaseService: dbService,
+              initialProtocolId: '16_8',
+              initialTargetDurationMin: 960,
+              initialStartTimeUtcMs: nowMs,
+              clockUtc: () => fixedNowUtc,
+            ),
+          ),
+        );
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Begin your fast:'), findsOneWidget);
+        expect(find.text('16:8 Preset'), findsOneWidget);
+        expect(find.text('Start Time'), findsOneWidget);
+        expect(find.text('Estimated End Time'), findsOneWidget);
+        expect(find.text('How did this fasting feel?'), findsNothing);
+        expect(find.text('Delete'), findsNothing);
+
+        final startButton = tester.widget<FilledButton>(
+          find.widgetWithText(FilledButton, 'Start Fast'),
+        );
+        expect(startButton.onPressed, isNotNull);
+      },
+    );
+
+    testWidgets(
+      'disables Start Fast when start time is in future or overlaps completed fast',
+      (tester) async {
+        await tester.runAsync(() async {
+          await dbService.insertRecord(
+            FastRecord(
+              id: 'prev_1',
+              protocolId: '16_8',
+              startTimeMs: nowMs - 20 * 3600000,
+              endTimeMs: nowMs - 4 * 3600000,
+              targetDurationMin: 960,
+              createdAtMs: nowMs - 20 * 3600000,
+              updatedAtMs: nowMs - 4 * 3600000,
+            ),
+            nowUtcMs: nowMs,
+          );
+        });
+
+        await tester.pumpWidget(
+          wrapSheet(
+            FastEditorSheet(
+              key: const ValueKey('start_overlap'),
+              mode: FastEditorMode.startNew,
+              databaseService: dbService,
+              initialProtocolId: '16_8',
+              initialTargetDurationMin: 960,
+              initialStartTimeUtcMs: nowMs - 5 * 3600000,
+              clockUtc: () => fixedNowUtc,
+            ),
+          ),
+        );
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('Overlaps with'), findsOneWidget);
+        final overlapButton = tester.widget<FilledButton>(
+          find.widgetWithText(FilledButton, 'Start Fast'),
+        );
+        expect(overlapButton.onPressed, isNull);
+
+        await tester.pumpWidget(
+          wrapSheet(
+            FastEditorSheet(
+              key: const ValueKey('start_future'),
+              mode: FastEditorMode.startNew,
+              databaseService: dbService,
+              initialProtocolId: '16_8',
+              initialTargetDurationMin: 960,
+              initialStartTimeUtcMs: nowMs + 60000,
+              clockUtc: () => fixedNowUtc,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Start time cannot be in the future.'), findsOneWidget);
+        final futureButton = tester.widget<FilledButton>(
+          find.widgetWithText(FilledButton, 'Start Fast'),
+        );
+        expect(futureButton.onPressed, isNull);
       },
     );
   });

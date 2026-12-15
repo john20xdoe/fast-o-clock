@@ -70,7 +70,7 @@ flowchart LR
      - **Active Eating Window** (when `lastCompletedFast != null`, selected protocol `< 24h`, and `elapsedSinceLastEnd < eatingWindow`): displays `"Your time to eat"`, remaining eating-window duration (e.g., `7h`), and `"Until: <time>"` (hiding `"Goal:"`).
      - **Ready to Fast** (when `history.isEmpty`, protocol `>= 24h`, or eating window ended): displays `"Ready to Fast?"` and `"Goal: XX hours"` (singular/plural + mins for custom).
    - Above bottom action row: tappable `"Last fast ended XX ago"` pill (jumps to `TimelineScreen` with `focusedRecordId = lastFast.id`).
-   - Bottom row: `[Protocol Preset]` chip on left + **Begin Fast** primary button on right.
+   - Bottom row: `[Protocol Preset]` chip on left + **Begin Fast** primary button on right (opens `FastEditorSheet` in `startNew` mode so user can adjust start time or preset before starting).
 2. **Fasting — In Progress (`elapsed < target`)**:
    - Animated circular arc (`TimerRing`) fills proportionally from `0.0` to `1.0` in Amber/Coral (or Cool Cyan/Blue in Countdown mode).
    - Center displays `Goal: XX hours`, tabular `HH:MM:SS`, tappable `Elapsed <-> Remaining` toggle, and current **Metabolic Stage badge** (tappable to view all 6 stages).
@@ -146,7 +146,8 @@ Grouped into clean list sections:
 
 ## 4. Modal Bottom Sheets & Validation UX
 
-### `FastEditorSheet` (`editActiveStart`, `completeActive`, `editPast`, `addPast`)
+### `FastEditorSheet` (`startNew`, `editActiveStart`, `completeActive`, `editPast`, `addPast`)
+- **`startNew` (`Begin your fast:`)**: Tappable protocol preset chip (`ProtocolPicker`), compact Start Time (tappable -> `TumblerDateTimePicker`, defaults to now) + read-only computed Estimated End Time panel, live future/overlap validation, and **Start Fast** CTA.
 - **`editActiveStart` (`Edit Ongoing Fast`)**: Displays inline `TumblerDateTimePicker` for start time, live overlap/future validation, and bottom `[Delete | Save]` row.
 - **`completeActive` (`Break your fast:`)**: Protocol chip, compact Start/End panels (End Time opens `TumblerDateTimePicker`), goal-met encouragement banner, mood chips (`Great!`, `Okay`, `Challenging`, `Bad`), `Clean` | `Modified` fast-quality toggle with calorie-deficit helper copy, conditional `Early-End Reason` chips (`Hungry`, `Social`, `Dizzy / Unwell`, `Other` shown when `< target`), collapsed `+ Add note` trigger (max 280 chars), and bottom `[Delete | Save to Timeline]` row.
 - **`editPast` / `addPast`**: Compact `Target Hours` chip row (with `Custom` opening `ProtocolPicker`), Start/End time panels opening `TumblerDateTimePicker`, mood chips, `Clean` | `Modified` toggle, conditional `Early-End Reason` chips, collapsed `+ Add note`, live validation banner (including 4-hour minimum duration and SQLite overlap check), and **Save** CTA (with header trash icon in `editPast`).

@@ -7,6 +7,7 @@ import 'protocol_picker.dart';
 import 'tumbler_date_time_picker.dart';
 
 enum FastEditorMode {
+  startNew,
   editActiveStart,
   completeActive,
   editPast,
@@ -125,8 +126,12 @@ class _FastEditorSheetState extends State<FastEditorSheet> {
   String? _validationError;
   bool _isValidating = false;
 
-  bool get _showsEndTime => widget.mode != FastEditorMode.editActiveStart;
-  bool get _showsMoodAndNote => widget.mode != FastEditorMode.editActiveStart;
+  bool get _showsEndTime =>
+      widget.mode != FastEditorMode.editActiveStart &&
+      widget.mode != FastEditorMode.startNew;
+  bool get _showsMoodAndNote =>
+      widget.mode != FastEditorMode.editActiveStart &&
+      widget.mode != FastEditorMode.startNew;
 
   DateTime get _nowUtc =>
       widget.clockUtc != null ? widget.clockUtc!() : DateTime.now().toUtc();
@@ -246,6 +251,8 @@ class _FastEditorSheetState extends State<FastEditorSheet> {
 
   String get _title {
     switch (widget.mode) {
+      case FastEditorMode.startNew:
+        return 'Begin your fast:';
       case FastEditorMode.editActiveStart:
         return 'Edit Ongoing Fast';
       case FastEditorMode.completeActive:
@@ -385,6 +392,7 @@ class _FastEditorSheetState extends State<FastEditorSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isStartNew = widget.mode == FastEditorMode.startNew;
     final isEditOngoing = widget.mode == FastEditorMode.editActiveStart;
     final isCompleteActive = widget.mode == FastEditorMode.completeActive;
     final hasBottomDelete = isEditOngoing || isCompleteActive;
@@ -428,7 +436,9 @@ class _FastEditorSheetState extends State<FastEditorSheet> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                  if (!hasBottomDelete && widget.mode != FastEditorMode.addPast)
+                  if (!hasBottomDelete &&
+                      widget.mode != FastEditorMode.addPast &&
+                      !isStartNew)
                     IconButton(
                       onPressed: _requestDelete,
                       icon: Icon(
@@ -482,6 +492,60 @@ class _FastEditorSheetState extends State<FastEditorSheet> {
                           label: 'End Time',
                           localTime: endLocal,
                           onTap: () => _pickDateTime(isStart: false),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _buildValidationSlot(theme),
+              ] else if (isStartNew) ...[
+                ActionChip(
+                  avatar: const Icon(Icons.tune_rounded, size: 18),
+                  label: Text('${protocol.label} Preset'),
+                  onPressed: () async {
+                    final picked = await ProtocolPicker.show(
+                      context,
+                      selectedProtocolId: _protocolId,
+                      currentCustomDurationMin: _targetDurationMin,
+                    );
+                    if (picked != null && mounted) {
+                      setState(() {
+                        _protocolId = picked.protocolId;
+                        _targetDurationMin = picked.targetDurationMin;
+                      });
+                    }
+                  },
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surfaceContainerHighest
+                        .withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: theme.colorScheme.outlineVariant
+                          .withValues(alpha: 0.5),
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      _buildTimePanel(
+                        theme,
+                        label: 'Start Time',
+                        localTime: startLocal,
+                        placeholder: 'Select start time',
+                        onTap: () => _pickDateTime(isStart: true),
+                      ),
+                      if (startLocal != null) ...[
+                        const Divider(height: 1),
+                        _buildTimePanel(
+                          theme,
+                          label: 'Estimated End Time',
+                          localTime: startLocal.add(
+                            Duration(minutes: _targetDurationMin),
+                          ),
                         ),
                       ],
                     ],
@@ -680,7 +744,7 @@ class _FastEditorSheetState extends State<FastEditorSheet> {
                     ),
                   ),
               ],
-              if (!isCompleteActive) ...[
+              if (!isCompleteActive && !isStartNew) ...[
                 const SizedBox(height: 8),
                 _buildValidationSlot(theme),
               ],
@@ -740,17 +804,19 @@ class _FastEditorSheetState extends State<FastEditorSheet> {
                                 protocolId: _protocolId,
                                 targetDurationMin: _targetDurationMin,
                                 startTimeUtcMs: _startTimeUtcMs!,
-                                endTimeUtcMs: _endTimeUtcMs,
-                                mood: _mood,
-                                note: _noteController.text.trim().isEmpty
+                                endTimeUtcMs: isStartNew ? null : _endTimeUtcMs,
+                                mood: isStartNew ? null : _mood,
+                                note: isStartNew ||
+                                        _noteController.text.trim().isEmpty
                                     ? null
                                     : _noteController.text.trim(),
-                                isClean: _isClean,
-                                endReason: metGoal ? null : _endReason,
+                                isClean: isStartNew ? true : _isClean,
+                                endReason:
+                                    (isStartNew || metGoal) ? null : _endReason,
                               ),
                             );
                           },
-                    child: const Text('Save'),
+                    child: Text(isStartNew ? 'Start Fast' : 'Save'),
                   ),
                 ),
             ],
