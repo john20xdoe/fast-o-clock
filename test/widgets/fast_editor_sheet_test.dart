@@ -28,6 +28,21 @@ void main() {
     );
   }
 
+  Future<void> pumpUntil(
+    WidgetTester tester,
+    bool Function() predicate, {
+    Duration timeout = const Duration(seconds: 2),
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    while (!predicate() && DateTime.now().isBefore(deadline)) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+  }
+
   group('FastEditorSheet 4h minimum validation', () {
     testWidgets(
       'completeActive shows error and disables Save to Timeline when < 4h',
@@ -111,8 +126,14 @@ void main() {
             ),
           ),
         );
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
-        await tester.pumpAndSettle();
+        await pumpUntil(
+          tester,
+          () =>
+              tester
+                  .widget<FilledButton>(find.widgetWithText(FilledButton, 'Save'))
+                  .onPressed !=
+              null,
+        );
 
         expect(find.text('4 H, 00 Min'), findsOneWidget);
         expect(
@@ -204,10 +225,16 @@ void main() {
             ),
           ),
         );
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        await pumpUntil(
+          tester,
+          () =>
+              tester
+                  .widget<FilledButton>(
+                    find.widgetWithText(FilledButton, 'Start Fast'),
+                  )
+                  .onPressed !=
+              null,
         );
-        await tester.pumpAndSettle();
 
         expect(find.text('Begin your fast:'), findsOneWidget);
         expect(find.text('16:8 Preset'), findsOneWidget);
@@ -255,10 +282,10 @@ void main() {
             ),
           ),
         );
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        await pumpUntil(
+          tester,
+          () => find.textContaining('Overlaps with').evaluate().isNotEmpty,
         );
-        await tester.pumpAndSettle();
 
         expect(find.textContaining('Overlaps with'), findsOneWidget);
         final overlapButton = tester.widget<FilledButton>(

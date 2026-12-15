@@ -135,9 +135,17 @@ void main() {
     await tester.pump();
 
     await tester.tap(find.text('Begin Fast'));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 50)),
-    );
+    await tester.pumpAndSettle();
+    final startFastBtnFinder = find.widgetWithText(FilledButton, 'Start Fast');
+    final openDeadline = DateTime.now().add(const Duration(seconds: 2));
+    while ((startFastBtnFinder.evaluate().isEmpty ||
+            tester.widget<FilledButton>(startFastBtnFinder).onPressed == null) &&
+        DateTime.now().isBefore(openDeadline)) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
 
     expect(controller.activeFast, isNull);
@@ -145,11 +153,18 @@ void main() {
     expect(find.text('Start Time'), findsOneWidget);
     expect(find.text('Estimated End Time'), findsOneWidget);
 
-    await tester.tap(find.text('Start Fast'));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 50)),
-    );
-    await tester.pumpAndSettle();
+    await tester.tap(startFastBtnFinder);
+    final saveDeadline = DateTime.now().add(const Duration(seconds: 2));
+    while ((controller.activeFast == null ||
+            find.text('Begin your fast:').evaluate().isNotEmpty ||
+            find.text('End Fast').evaluate().isEmpty) &&
+        DateTime.now().isBefore(saveDeadline)) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(controller.activeFast, isNotNull);
     expect(controller.activeFast!.startTimeMs, fakeNowUtc.millisecondsSinceEpoch);
