@@ -153,6 +153,7 @@ void main() {
 
     expect(controller.activeFast, isNotNull);
     expect(controller.activeFast!.startTimeMs, fakeNowUtc.millisecondsSinceEpoch);
+    expect(find.text('16 H, 00 Min'), findsOneWidget);
 
     await cleanupController(tester);
   });

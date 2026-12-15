@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../models/fast_protocol.dart';
 import '../services/database_service.dart';
 import 'protocol_picker.dart';
+import 'time_pair_card.dart';
 import 'tumbler_date_time_picker.dart';
 
 enum FastEditorMode {
@@ -110,8 +111,6 @@ class FastEditorSheet extends StatefulWidget {
 
 class _FastEditorSheetState extends State<FastEditorSheet> {
   static final DateFormat _dateTimeFmt = DateFormat('EEE, MMM d • h:mm a');
-  static final DateFormat _panelTimeFmt = DateFormat('h:mm a');
-  static final DateFormat _panelDateFmt = DateFormat('MMM d • EEE');
 
   late String _protocolId;
   late int _targetDurationMin;
@@ -276,77 +275,11 @@ class _FastEditorSheetState extends State<FastEditorSheet> {
     );
   }
 
-  Widget _buildTimePanel(
-    ThemeData theme, {
-    required String label,
-    required DateTime? localTime,
-    String placeholder = 'Not set',
-    VoidCallback? onTap,
-  }) {
-    final content = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                if (localTime != null)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        _panelTimeFmt.format(localTime),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        _panelDateFmt.format(localTime).toUpperCase(),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  )
-                else
-                  Text(
-                    placeholder,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          SizedBox(
-            width: 24,
-            child: onTap != null
-                ? Center(
-                    child: Icon(
-                      Icons.edit_calendar_rounded,
-                      size: 18,
-                      color: theme.colorScheme.primary,
-                    ),
-                  )
-                : null,
-          ),
-        ],
-      ),
-    );
-
-    if (onTap == null) return content;
-    return InkWell(onTap: onTap, child: content);
-  }
+  Widget _editCalendarIcon(ThemeData theme) => Icon(
+        Icons.edit_calendar_rounded,
+        size: 18,
+        color: theme.colorScheme.primary,
+      );
 
   Widget _buildValidationSlot(ThemeData theme) {
     return ConstrainedBox(
@@ -466,36 +399,19 @@ class _FastEditorSheetState extends State<FastEditorSheet> {
                   label: Text('${protocol.label} Preset'),
                 ),
                 const SizedBox(height: 10),
-                Container(
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerHighest
-                        .withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: theme.colorScheme.outlineVariant
-                          .withValues(alpha: 0.5),
-                    ),
+                TimePairCard(
+                  start: TimePairEntry(
+                    label: 'Start Time',
+                    localTime: startLocal,
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    children: [
-                      if (startLocal != null)
-                        _buildTimePanel(
-                          theme,
-                          label: 'Start Time',
-                          localTime: startLocal,
-                        ),
-                      if (endLocal != null) ...[
-                        const Divider(height: 1),
-                        _buildTimePanel(
-                          theme,
+                  end: endLocal != null
+                      ? TimePairEntry(
                           label: 'End Time',
                           localTime: endLocal,
                           onTap: () => _pickDateTime(isStart: false),
-                        ),
-                      ],
-                    ],
-                  ),
+                          trailingIcon: _editCalendarIcon(theme),
+                        )
+                      : null,
                 ),
                 const SizedBox(height: 8),
                 _buildValidationSlot(theme),
@@ -518,38 +434,22 @@ class _FastEditorSheetState extends State<FastEditorSheet> {
                   },
                 ),
                 const SizedBox(height: 10),
-                Container(
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerHighest
-                        .withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: theme.colorScheme.outlineVariant
-                          .withValues(alpha: 0.5),
-                    ),
+                TimePairCard(
+                  start: TimePairEntry(
+                    label: 'Start Time',
+                    localTime: startLocal,
+                    placeholder: 'Select start time',
+                    onTap: () => _pickDateTime(isStart: true),
+                    trailingIcon: _editCalendarIcon(theme),
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    children: [
-                      _buildTimePanel(
-                        theme,
-                        label: 'Start Time',
-                        localTime: startLocal,
-                        placeholder: 'Select start time',
-                        onTap: () => _pickDateTime(isStart: true),
-                      ),
-                      if (startLocal != null) ...[
-                        const Divider(height: 1),
-                        _buildTimePanel(
-                          theme,
+                  end: startLocal != null
+                      ? TimePairEntry(
                           label: 'Estimated End Time',
                           localTime: startLocal.add(
                             Duration(minutes: _targetDurationMin),
                           ),
-                        ),
-                      ],
-                    ],
-                  ),
+                        )
+                      : null,
                 ),
                 const SizedBox(height: 8),
                 _buildValidationSlot(theme),
@@ -601,38 +501,23 @@ class _FastEditorSheetState extends State<FastEditorSheet> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                Container(
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerHighest
-                        .withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: theme.colorScheme.outlineVariant
-                          .withValues(alpha: 0.5),
-                    ),
+                TimePairCard(
+                  start: TimePairEntry(
+                    label: 'Start Time',
+                    localTime: startLocal,
+                    placeholder: 'Select start time',
+                    onTap: () => _pickDateTime(isStart: true),
+                    trailingIcon: _editCalendarIcon(theme),
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    children: [
-                      _buildTimePanel(
-                        theme,
-                        label: 'Start Time',
-                        localTime: startLocal,
-                        placeholder: 'Select start time',
-                        onTap: () => _pickDateTime(isStart: true),
-                      ),
-                      if (_showsEndTime) ...[
-                        const Divider(height: 1),
-                        _buildTimePanel(
-                          theme,
+                  end: _showsEndTime
+                      ? TimePairEntry(
                           label: 'End Time',
                           localTime: endLocal,
                           placeholder: 'Select end time',
                           onTap: () => _pickDateTime(isStart: false),
-                        ),
-                      ],
-                    ],
-                  ),
+                          trailingIcon: _editCalendarIcon(theme),
+                        )
+                      : null,
                 ),
               ],
               if (_showsMoodAndNote &&

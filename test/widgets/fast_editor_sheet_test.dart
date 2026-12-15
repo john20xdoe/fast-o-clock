@@ -1,6 +1,7 @@
 import 'package:fast_oclock/models/fast_record.dart';
 import 'package:fast_oclock/services/database_service.dart';
 import 'package:fast_oclock/widgets/fast_editor_sheet.dart';
+import 'package:fast_oclock/widgets/time_pair_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -47,6 +48,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        expect(find.text('2 H, 00 Min'), findsOneWidget);
         expect(
           find.text(DatabaseService.minCompletedFastDurationError),
           findsOneWidget,
@@ -82,6 +84,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        expect(find.text('3 H, 00 Min'), findsOneWidget);
         expect(
           find.text(DatabaseService.minCompletedFastDurationError),
           findsOneWidget,
@@ -111,6 +114,7 @@ void main() {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
         await tester.pumpAndSettle();
 
+        expect(find.text('4 H, 00 Min'), findsOneWidget);
         expect(
           find.text(DatabaseService.minCompletedFastDurationError),
           findsNothing,
@@ -140,6 +144,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        expect(find.text('10 H, 00 Min'), findsOneWidget);
         expect(find.text('Target Hours'), findsOneWidget);
         expect(find.text('16h'), findsOneWidget);
         expect(find.text('Clean'), findsOneWidget);
@@ -174,6 +179,7 @@ void main() {
 
         expect(find.text('Select start time'), findsOneWidget);
         expect(find.text('Select end time'), findsOneWidget);
+        expect(find.byKey(TimePairCard.durationPillKey), findsNothing);
         final saveButton = tester.widget<FilledButton>(
           find.widgetWithText(FilledButton, 'Save'),
         );
@@ -207,6 +213,7 @@ void main() {
         expect(find.text('16:8 Preset'), findsOneWidget);
         expect(find.text('Start Time'), findsOneWidget);
         expect(find.text('Estimated End Time'), findsOneWidget);
+        expect(find.text('16 H, 00 Min'), findsOneWidget);
         expect(find.text('How did this fasting feel?'), findsNothing);
         expect(find.text('Delete'), findsNothing);
 

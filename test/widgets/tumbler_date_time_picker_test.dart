@@ -89,5 +89,81 @@ void main() {
       expect(latest.day, 3);
       expect(dayController.selectedItem % 28, 2);
     });
+
+    testWidgets(
+        'showDate true places AM/PM on right and leaves blank left column aligned with Year',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 340,
+                child: TumblerDateTimePicker(
+                  initialDateTimeLocal: DateTime(2026, 6, 15, 14, 30),
+                  onChanged: (_) {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final wheels = find.byType(ListWheelScrollView);
+      expect(wheels, findsNWidgets(6));
+
+      final yearRect = tester.getRect(wheels.at(0));
+      final monthRect = tester.getRect(wheels.at(1));
+      final dayRect = tester.getRect(wheels.at(2));
+      final hourRect = tester.getRect(wheels.at(3));
+      final minuteRect = tester.getRect(wheels.at(4));
+      final amPmRect = tester.getRect(wheels.at(5));
+
+      expect(hourRect.left, moreOrLessEquals(monthRect.left, epsilon: 1.0));
+      expect(hourRect.right, moreOrLessEquals(monthRect.right, epsilon: 1.0));
+      expect(minuteRect.left, moreOrLessEquals(dayRect.left, epsilon: 1.0));
+      expect(minuteRect.right, moreOrLessEquals(dayRect.right, epsilon: 1.0));
+      expect(hourRect.left, greaterThan(yearRect.left + 40));
+      expect(amPmRect.left, greaterThanOrEqualTo(minuteRect.right - 0.5));
+    });
+
+    testWidgets(
+        'showDate false centers Hour, Minute, and right-aligned AM/PM without blank left column',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 340,
+                child: TumblerDateTimePicker(
+                  initialDateTimeLocal: DateTime(2026, 6, 15, 23, 0),
+                  showDate: false,
+                  onChanged: (_) {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final wheels = find.byType(ListWheelScrollView);
+      expect(wheels, findsNWidgets(3));
+
+      final hourRect = tester.getRect(wheels.at(0));
+      final minuteRect = tester.getRect(wheels.at(1));
+      final amPmRect = tester.getRect(wheels.at(2));
+      final pickerRect = tester.getRect(find.byType(TumblerDateTimePicker));
+
+      expect(hourRect.width, moreOrLessEquals(minuteRect.width, epsilon: 1.0));
+      expect(minuteRect.width, moreOrLessEquals(amPmRect.width, epsilon: 1.0));
+      expect(amPmRect.left, greaterThanOrEqualTo(minuteRect.right - 0.5));
+      // Centered: left margin before Hour matches right margin after AM/PM.
+      final leftGap = hourRect.left - pickerRect.left;
+      final rightGap = pickerRect.right - amPmRect.right;
+      expect(leftGap, moreOrLessEquals(rightGap, epsilon: 1.0));
+    });
   });
 }

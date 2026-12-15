@@ -243,7 +243,7 @@ class _TumblerDateTimePickerState extends State<TumblerDateTimePicker> {
                     ),
                     const SizedBox(width: 6),
                     Container(
-                      width: 48,
+                      width: 52,
                       height: 30,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
@@ -300,22 +300,11 @@ class _TumblerDateTimePickerState extends State<TumblerDateTimePicker> {
               ),
               Row(
                 children: [
-                  Expanded(
-                    flex: 3,
-                    child: _buildWheel(
-                      controller: _amPmCtrl,
-                      itemCount: 2,
-                      looping: false,
-                      labelBuilder: (i) => i == 0 ? 'AM' : 'PM',
-                      onChanged: (i) {
-                        if (_suppressAmPmSync) return;
-                        setState(() {
-                          _isPm = i == 1;
-                        });
-                        _emitChanged();
-                      },
+                  if (widget.showDate)
+                    const Expanded(
+                      flex: 3,
+                      child: SizedBox.shrink(),
                     ),
-                  ),
                   Expanded(
                     flex: 2,
                     child: _buildWheel(
@@ -356,7 +345,40 @@ class _TumblerDateTimePickerState extends State<TumblerDateTimePicker> {
                       },
                     ),
                   ),
-                  const SizedBox(width: 60),
+                  if (widget.showDate)
+                    SizedBox(
+                      width: 64,
+                      child: _buildWheel(
+                        controller: _amPmCtrl,
+                        itemCount: 2,
+                        looping: false,
+                        labelBuilder: (i) => i == 0 ? 'AM' : 'PM',
+                        onChanged: (i) {
+                          if (_suppressAmPmSync) return;
+                          setState(() {
+                            _isPm = i == 1;
+                          });
+                          _emitChanged();
+                        },
+                      ),
+                    )
+                  else
+                    Expanded(
+                      flex: 2,
+                      child: _buildWheel(
+                        controller: _amPmCtrl,
+                        itemCount: 2,
+                        looping: false,
+                        labelBuilder: (i) => i == 0 ? 'AM' : 'PM',
+                        onChanged: (i) {
+                          if (_suppressAmPmSync) return;
+                          setState(() {
+                            _isPm = i == 1;
+                          });
+                          _emitChanged();
+                        },
+                      ),
+                    ),
                 ],
               ),
             ],
@@ -402,11 +424,15 @@ class _TumblerDateTimePickerState extends State<TumblerDateTimePicker> {
 
   Widget _wheelItem(ThemeData theme, String text) {
     return Center(
-      child: Text(
-        text,
-        style: theme.textTheme.titleMedium?.copyWith(
-          fontWeight: FontWeight.w700,
-          fontFeatures: const [FontFeature.tabularFigures()],
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          text,
+          maxLines: 1,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
       ),
     );

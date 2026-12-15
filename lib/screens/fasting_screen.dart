@@ -12,11 +12,11 @@ import '../widgets/app_brand_title.dart';
 import '../widgets/fast_editor_sheet.dart';
 import '../widgets/metabolic_badge.dart';
 import '../widgets/protocol_picker.dart';
+import '../widgets/time_pair_card.dart';
 import '../widgets/timer_ring.dart';
 
 class FastingScreen extends StatelessWidget {
   static final DateFormat _panelTimeFmt = DateFormat('h:mm a');
-  static final DateFormat _panelDateFmt = DateFormat('MMM d • EEE');
 
   final void Function([String? recordId])? onOpenTimeline;
 
@@ -416,186 +416,46 @@ class FastingScreen extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               if (isActive) ...[
-                                Card(
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16),
+                                TimePairCard(
+                                  style: TimePairCardStyle.elevatedCard,
+                                  start: TimePairEntry(
+                                    label: 'Started',
+                                    labelSuffix: _formatRelativePhrase(
+                                      active.startTimeLocal,
+                                      nowUtc.toLocal(),
+                                    ),
+                                    localTime: active.startTimeLocal,
+                                    onTap: () => _editActiveStart(
+                                      context,
+                                      controller,
+                                      active,
+                                    ),
+                                    trailingIcon: Icon(
+                                      Icons.edit_rounded,
+                                      size: 16,
+                                      color: theme.colorScheme.primary,
+                                    ),
                                   ),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: Column(
-                                    children: [
-                                      InkWell(
-                                        onTap: () =>
-                                            _editActiveStart(context, controller, active),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 16,
-                                            vertical: 12,
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text.rich(
-                                                      TextSpan(
-                                                        style: theme.textTheme.labelSmall
-                                                            ?.copyWith(
-                                                          color: theme.colorScheme
-                                                              .onSurfaceVariant,
-                                                        ),
-                                                        children: [
-                                                          const TextSpan(
-                                                            text: 'Started ',
-                                                            style: TextStyle(
-                                                              fontWeight: FontWeight.w700,
-                                                            ),
-                                                          ),
-                                                          TextSpan(
-                                                            text: _formatRelativePhrase(
-                                                              active.startTimeLocal,
-                                                              nowUtc.toLocal(),
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                    const SizedBox(height: 4),
-                                                    Row(
-                                                      mainAxisAlignment:
-                                                          MainAxisAlignment.spaceBetween,
-                                                      children: [
-                                                        Text(
-                                                          _panelTimeFmt.format(
-                                                            active.startTimeLocal,
-                                                          ),
-                                                          style: theme.textTheme.bodyMedium
-                                                              ?.copyWith(
-                                                            fontWeight: FontWeight.w700,
-                                                          ),
-                                                        ),
-                                                        Text(
-                                                          _panelDateFmt
-                                                              .format(
-                                                                active.startTimeLocal,
-                                                              )
-                                                              .toUpperCase(),
-                                                          style: theme.textTheme.labelSmall
-                                                              ?.copyWith(
-                                                            color: theme.colorScheme
-                                                                .onSurfaceVariant,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                              const SizedBox(width: 12),
-                                              SizedBox(
-                                                width: 24,
-                                                child: Center(
-                                                  child: Icon(
-                                                    Icons.edit_rounded,
-                                                    size: 16,
-                                                    color: theme.colorScheme.primary,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                      const Divider(height: 1),
-                                      InkWell(
-                                        onTap: () =>
-                                            _editActiveStart(context, controller, active),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 16,
-                                            vertical: 12,
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text.rich(
-                                                      TextSpan(
-                                                        style: theme.textTheme.labelSmall
-                                                            ?.copyWith(
-                                                          color: theme.colorScheme
-                                                              .onSurfaceVariant,
-                                                        ),
-                                                        children: [
-                                                          const TextSpan(
-                                                            text: 'Target End ',
-                                                            style: TextStyle(
-                                                              fontWeight: FontWeight.w700,
-                                                            ),
-                                                          ),
-                                                          TextSpan(
-                                                            text: _formatRelativePhrase(
-                                                              active.targetEndTimeLocal,
-                                                              nowUtc.toLocal(),
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                    const SizedBox(height: 4),
-                                                    Row(
-                                                      mainAxisAlignment:
-                                                          MainAxisAlignment.spaceBetween,
-                                                      children: [
-                                                        Text(
-                                                          _panelTimeFmt.format(
-                                                            active.targetEndTimeLocal,
-                                                          ),
-                                                          style: theme.textTheme.bodyMedium
-                                                              ?.copyWith(
-                                                            fontWeight: FontWeight.w700,
-                                                          ),
-                                                        ),
-                                                        Text(
-                                                          _panelDateFmt
-                                                              .format(
-                                                                active.targetEndTimeLocal,
-                                                              )
-                                                              .toUpperCase(),
-                                                          style: theme.textTheme.labelSmall
-                                                              ?.copyWith(
-                                                            color: theme.colorScheme
-                                                                .onSurfaceVariant,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                              const SizedBox(width: 12),
-                                              SizedBox(
-                                                width: 24,
-                                                child: Center(
-                                                  child: Icon(
-                                                    isGoalMet
-                                                        ? Icons.flag_rounded
-                                                        : Icons.flag_outlined,
-                                                    color: isGoalMet
-                                                        ? const Color(0xFF00C853)
-                                                        : theme.colorScheme.onSurfaceVariant,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ],
+                                  end: TimePairEntry(
+                                    label: 'Target End',
+                                    labelSuffix: _formatRelativePhrase(
+                                      active.targetEndTimeLocal,
+                                      nowUtc.toLocal(),
+                                    ),
+                                    localTime: active.targetEndTimeLocal,
+                                    onTap: () => _editActiveStart(
+                                      context,
+                                      controller,
+                                      active,
+                                    ),
+                                    trailingIcon: Icon(
+                                      isGoalMet
+                                          ? Icons.flag_rounded
+                                          : Icons.flag_outlined,
+                                      color: isGoalMet
+                                          ? const Color(0xFF00C853)
+                                          : theme.colorScheme.onSurfaceVariant,
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(height: 16),
